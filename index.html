@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mic Test</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0f0f1a;
+      color: #e0e0f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 32px 16px;
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: #a0a8ff;
+      margin-bottom: 28px;
+    }
+
+    .viz-row {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+      max-width: 580px;
+      height: 130px;
+      margin-bottom: 24px;
+    }
+
+    canvas#waveform {
+      flex: 1;
+      background: #1a1a2e;
+      border-radius: 10px;
+      border: 1px solid #2a2a4a;
+    }
+
+    .vol-track {
+      width: 22px;
+      background: #1a1a2e;
+      border-radius: 10px;
+      border: 1px solid #2a2a4a;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    #vol-bar {
+      width: 100%;
+      height: 0%;
+      background: linear-gradient(to top, #4ade80, #facc15, #f87171);
+      border-radius: 8px;
+      transition: height 50ms linear;
+    }
+
+    #rec-btn {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      border: 3px solid #3a3a6a;
+      background: #1e1e3a;
+      color: #e0e0f0;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.2s, border-color 0.2s, transform 0.1s;
+      user-select: none;
+      margin-bottom: 32px;
+    }
+
+    #rec-btn:hover { border-color: #6060aa; background: #25253f; }
+    #rec-btn:active { transform: scale(0.96); }
+
+    #rec-btn .dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #f87171;
+      transition: background 0.2s, border-radius 0.2s;
+    }
+
+    #rec-btn.recording {
+      border-color: #f87171;
+      background: #2a1a1a;
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    #rec-btn.recording .dot {
+      background: #f87171;
+      border-radius: 4px;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(248,113,113,0.4); }
+      50%       { box-shadow: 0 0 0 10px rgba(248,113,113,0); }
+    }
+
+    #timer {
+      font-variant-numeric: tabular-nums;
+      font-size: 0.75rem;
+      color: #888;
+      min-height: 1em;
+      margin-top: -20px;
+      margin-bottom: 24px;
+    }
+
+    #status {
+      font-size: 0.8rem;
+      color: #888;
+      margin-bottom: 20px;
+      min-height: 1.2em;
+      text-align: center;
+    }
+
+    #status.error { color: #f87171; }
+
+    .recordings-section {
+      width: 100%;
+      max-width: 580px;
+    }
+
+    .recordings-section h2 {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #555577;
+      margin-bottom: 10px;
+    }
+
+    #recordings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rec-entry {
+      background: #1a1a2e;
+      border: 1px solid #2a2a4a;
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      animation: fadeIn 0.25s ease;
+    }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .rec-label {
+      flex: 1;
+      font-size: 0.82rem;
+      color: #a0a8c0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rec-label .name { font-weight: 600; color: #c8d0f0; display: block; margin-bottom: 2px; }
+
+    .rec-entry button {
+      border: none;
+      border-radius: 7px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-play  { background: #2e3a6a; color: #a0c0ff; }
+    .btn-play:hover  { background: #38488a; }
+    .btn-play.playing { background: #3a2e6a; color: #c0a0ff; }
+
+    .btn-dl   { background: #1e3a2e; color: #80d0a0; }
+    .btn-dl:hover   { background: #253f38; }
+
+    .btn-del  { background: #3a1e1e; color: #f0a0a0; }
+    .btn-del:hover  { background: #4a2424; }
+
+    .empty-state {
+      text-align: center;
+      color: #44445a;
+      font-size: 0.85rem;
+      padding: 28px 0;
+    }
+  </style>
+</head>
+<body>
+  <h1>Mic Test</h1>
+
+  <div class="viz-row">
+    <canvas id="waveform"></canvas>
+    <div class="vol-track"><div id="vol-bar"></div></div>
+  </div>
+
+  <button id="rec-btn" disabled>
+    <div class="dot"></div>
+    <span id="rec-label">RECORD</span>
+  </button>
+  <div id="timer"></div>
+  <div id="status">Requesting microphone access…</div>
+
+  <section class="recordings-section">
+    <h2>Recordings</h2>
+    <div id="recordings-list">
+      <div class="empty-state">No recordings yet</div>
+    </div>
+  </section>
+
+  <script>
+    const recBtn      = document.getElementById('rec-btn');
+    const recLabel    = document.getElementById('rec-label');
+    const timerEl     = document.getElementById('timer');
+    const statusEl    = document.getElementById('status');
+    const volBar      = document.getElementById('vol-bar');
+    const waveCanvas  = document.getElementById('waveform');
+    const listEl      = document.getElementById('recordings-list');
+    const ctx         = waveCanvas.getContext('2d');
+
+    let mediaRecorder = null;
+    let chunks        = [];
+    let mimeType      = '';
+    let recording     = false;
+    let recCounter    = 0;
+    let timerInterval = null;
+    let recStartTime  = 0;
+    let analyser      = null;
+    let animFrame     = null;
+    let stream        = null;
+
+    // ── Resize canvas to match display size ──────────────────────────────────
+    function resizeCanvas() {
+      waveCanvas.width  = waveCanvas.offsetWidth;
+      waveCanvas.height = waveCanvas.offsetHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // ── Pick best supported MIME type ─────────────────────────────────────────
+    function pickMime() {
+      const candidates = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+      ];
+      return candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    }
+
+    // ── Initialise microphone + audio graph ───────────────────────────────────
+    async function init() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch (err) {
+        statusEl.textContent = 'Microphone access denied — check browser permissions.';
+        statusEl.classList.add('error');
+        return;
+      }
+
+      const audioCtx = new AudioContext();
+      const source   = audioCtx.createMediaStreamSource(stream);
+      analyser       = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.7;
+      source.connect(analyser);
+
+      mimeType = pickMime();
+      recBtn.disabled = false;
+      statusEl.textContent = 'Ready — click Record to begin.';
+      drawLoop();
+    }
+
+    // ── Visualisation loop ────────────────────────────────────────────────────
+    function drawLoop() {
+      animFrame = requestAnimationFrame(drawLoop);
+      if (!analyser) return;
+
+      const buf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buf);
+
+      // Waveform
+      const W = waveCanvas.width, H = waveCanvas.height;
+      ctx.clearRect(0, 0, W, H);
+      ctx.beginPath();
+      ctx.strokeStyle = recording ? '#f87171' : '#6878e0';
+      ctx.lineWidth   = 1.5;
+      const slice = W / buf.length;
+      let x = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const y = (buf[i] * 0.5 + 0.5) * H;
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        x += slice;
+      }
+      ctx.stroke();
+
+      // RMS volume bar
+      let sum = 0;
+      for (const s of buf) sum += s * s;
+      const rms = Math.sqrt(sum / buf.length);
+      const pct = Math.min(rms * 600, 100);
+      volBar.style.height = pct + '%';
+    }
+
+    // ── Timer helpers ─────────────────────────────────────────────────────────
+    function fmtDuration(ms) {
+      const s = Math.floor(ms / 1000);
+      const m = Math.floor(s / 60);
+      const h = Math.floor(m / 60);
+      return [h, m % 60, s % 60].map(n => String(n).padStart(2, '0')).join(':');
+    }
+
+    // ── Record button ─────────────────────────────────────────────────────────
+    recBtn.addEventListener('click', () => {
+      if (!recording) startRecording(); else stopRecording();
+    });
+
+    function startRecording() {
+      chunks = [];
+      mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+      mediaRecorder.onstop = finaliseRecording;
+      mediaRecorder.start(100);
+
+      recording    = true;
+      recStartTime = Date.now();
+      recBtn.classList.add('recording');
+      recLabel.textContent = 'STOP';
+      statusEl.textContent = 'Recording…';
+
+      timerInterval = setInterval(() => {
+        timerEl.textContent = fmtDuration(Date.now() - recStartTime);
+      }, 250);
+    }
+
+    function stopRecording() {
+      mediaRecorder.stop();
+      clearInterval(timerInterval);
+      recording = false;
+      recBtn.classList.remove('recording');
+      recLabel.textContent = 'RECORD';
+      statusEl.textContent = 'Ready — click Record to begin.';
+      timerEl.textContent  = '';
+    }
+
+    function finaliseRecording() {
+      const duration = Date.now() - recStartTime;
+      const ext      = mimeType.includes('ogg') ? 'ogg' : 'webm';
+      const type     = mimeType || 'audio/webm';
+      const blob     = new Blob(chunks, { type });
+      const url      = URL.createObjectURL(blob);
+      recCounter++;
+      addEntry(recCounter, blob, url, duration, ext);
+    }
+
+    // ── Recordings list ───────────────────────────────────────────────────────
+    function addEntry(n, blob, url, durationMs, ext) {
+      const emptyState = listEl.querySelector('.empty-state');
+      if (emptyState) emptyState.remove();
+
+      const now = new Date();
+      const timestamp = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      const entry = document.createElement('div');
+      entry.className = 'rec-entry';
+
+      const label = document.createElement('div');
+      label.className = 'rec-label';
+      label.innerHTML = `<span class="name">Clip ${n}</span>${fmtDuration(durationMs)} &nbsp;·&nbsp; ${timestamp}`;
+
+      const audio = new Audio(url);
+      let playing = false;
+
+      const playBtn = document.createElement('button');
+      playBtn.className = 'btn-play';
+      playBtn.textContent = '▶ Play';
+
+      audio.onended = () => {
+        playing = false;
+        playBtn.textContent = '▶ Play';
+        playBtn.classList.remove('playing');
+      };
+
+      playBtn.addEventListener('click', () => {
+        if (!playing) {
+          audio.currentTime = 0;
+          audio.play();
+          playing = true;
+          playBtn.textContent = '⏸ Pause';
+          playBtn.classList.add('playing');
+        } else {
+          audio.pause();
+          playing = false;
+          playBtn.textContent = '▶ Play';
+          playBtn.classList.remove('playing');
+        }
+      });
+
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'btn-dl';
+      dlBtn.textContent = '↓ Save';
+      dlBtn.addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href     = url;
+        a.download = `mic-test-${String(n).padStart(3, '0')}.${ext}`;
+        a.click();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-del';
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', () => {
+        audio.pause();
+        URL.revokeObjectURL(url);
+        entry.remove();
+        if (listEl.children.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          empty.textContent = 'No recordings yet';
+          listEl.appendChild(empty);
+        }
+      });
+
+      entry.append(label, playBtn, dlBtn, delBtn);
+      listEl.prepend(entry);
+    }
+
+    // ── Boot ──────────────────────────────────────────────────────────────────
+    init();
+  </script>
+</body>
+</html>
